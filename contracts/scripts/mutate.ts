@@ -29,7 +29,23 @@ const STAKING = path.resolve(__dirname, "../src/staking/Staking.sol");
 
 // The mainnet-fork suites (*.e2e.ts) need an archive RPC. Without one they fail on
 // every run, which would make every mutant look KILLED.
-const TEST_COMMAND = "npx hardhat test test/*[ct].ts";
+// Matches the historical shell glob test/*[ct].ts (*.test.ts and *.spec.ts).
+function offlineTestFiles(): string[] {
+  const testDir = path.resolve(__dirname, "../test");
+  return fs
+    .readdirSync(testDir)
+    .filter((f) => f.endsWith(".test.ts") || f.endsWith(".spec.ts"))
+    .map((f) => path.join("test", f))
+    .sort();
+}
+
+function testCommand(): string {
+  const files = offlineTestFiles();
+  if (files.length === 0) {
+    throw new Error("No offline Hardhat test files found under test/");
+  }
+  return `npx hardhat test ${files.map((f) => `"${f}"`).join(" ")}`;
+}
 
 const mutations: Mutation[] = [
   // ── Sale.sol ──────────────────────────────────────────────────────────────
@@ -305,12 +321,10 @@ interface Result {
 
 function runTests(): { passed: boolean; output?: string } {
   try {
-    execSync(TEST_COMMAND, {
+    execSync(testCommand(), {
       cwd: path.resolve(__dirname, ".."),
       stdio: "pipe",
       timeout: 600_000,
-      // Expand the test glob the same way a shell CI step would.
-      shell: true,
     });
     return { passed: true }; // tests passed → mutant SURVIVED
   } catch (err) {
