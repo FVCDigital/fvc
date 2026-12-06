@@ -303,16 +303,22 @@ interface Result {
   detail?: string;
 }
 
-function runTests(): boolean {
+function runTests(): { passed: boolean; output?: string } {
   try {
     execSync(TEST_COMMAND, {
       cwd: path.resolve(__dirname, ".."),
       stdio: "pipe",
       timeout: 600_000,
+      // Expand the test glob the same way a shell CI step would.
+      shell: true,
     });
-    return true; // tests passed → mutant SURVIVED
-  } catch {
-    return false; // tests failed → mutant KILLED
+    return { passed: true }; // tests passed → mutant SURVIVED
+  } catch (err) {
+    const e = err as { stdout?: Buffer; stderr?: Buffer; message?: string };
+    const output = [e.stderr?.toString(), e.stdout?.toString(), e.message]
+      .filter(Boolean)
+      .join("\n");
+    return { passed: false, output }; // tests failed → mutant KILLED
   }
 }
 
@@ -327,8 +333,12 @@ function writeStepSummary(results: Result[], score: number) {
 }
 
 async function main() {
-  if (!runTests()) {
+  const baseline = runTests();
+  if (!baseline.passed) {
     console.error("Baseline test suite fails on unmutated source. Fix that before mutation testing.");
+    if (baseline.output) {
+      console.error(baseline.output.slice(-4000));
+    }
     process.exit(1);
   }
 
@@ -362,7 +372,7 @@ async function main() {
     let survived: boolean;
     try {
       fs.writeFileSync(m.file, original.replace(m.find, m.replace), "utf8");
-      survived = runTests();
+      survived = runTests().passed;
     } finally {
       restore();
     }

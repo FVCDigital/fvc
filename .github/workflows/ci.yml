@@ -24,7 +24,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # hardhat >= 2.30 pulls @nomicfoundation/edr@0.26 which requires Node 22+
+          node-version: 22
 
       - uses: foundry-rs/foundry-toolchain@v1
 
@@ -52,7 +53,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -82,7 +83,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - uses: foundry-rs/foundry-toolchain@v1
 
