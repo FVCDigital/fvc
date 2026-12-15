@@ -1,38 +1,38 @@
 #!/bin/bash
+set -euo pipefail
 
-# Load environment variables
+# Load environment variables (never commit .env.deploy)
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
 if [ -f .env.deploy ]; then
-    export $(cat .env.deploy | grep -v '^#' | xargs)
+    set -a
+    # shellcheck disable=SC1091
+    source .env.deploy
+    set +a
 else
     echo "Error: .env.deploy file not found"
     exit 1
 fi
 
+: "${FTP_USERNAME:?FTP_USERNAME required in .env.deploy}"
+: "${FTP_PASSWORD:?FTP_PASSWORD required in .env.deploy}"
+: "${FTP_HOST:?FTP_HOST required in .env.deploy}"
+: "${FTP_REMOTE_DIR:?FTP_REMOTE_DIR required in .env.deploy}"
+
 echo "Building dapp..."
-cd /home/steak/Desktop/fvc-protocol/dapp
+cd "$ROOT/dapp"
 
-# Build
-sudo yarn build
-
-if [ $? -ne 0 ]; then
-    echo "Build failed!"
-    exit 1
-fi
+yarn build
 
 echo "Build complete. Uploading to cPanel..."
 
-# Deploy via FTP
 cd out
 lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST" <<EOF
-set ssl:verify-certificate no
+set ssl:verify-certificate yes
 mirror -R --delete --verbose . $FTP_REMOTE_DIR
 bye
 EOF
 
-if [ $? -eq 0 ]; then
-    echo "✓ Deployment successful!"
-    echo "Visit: https://dapp.fvcdigital.com"
-else
-    echo "✗ Deployment failed!"
-    exit 1
-fi
+echo "Deployment successful!"
+echo "Visit: https://dapp.fvcdigital.com"

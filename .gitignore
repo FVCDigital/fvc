@@ -170,6 +170,19 @@ docs/*.xlsx
 docs/*Investor*
 docs/fvc-investor.html
 docs/Whitepaper.log
+# Internal CRM, call packs and diligence — local only, never public
+docs/wiki/
+docs/*Diligence*
+docs/Martin_*
+docs/Andy_*
+docs/Clicked_*
+docs/TKH_*
+docs/FVC_Andy_*
+docs/chatgpt-voice-pack*/
+docs/business-cards*
+docs/**/*.log
+docs/**/*.aux
+contracts/yarn-error.log
 *-business-plan.md
 cursor-credits-application.txt
 message-to-*.txt
