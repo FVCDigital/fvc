@@ -8,7 +8,21 @@ import type { Contract } from "ethers";
  * Cliff: 12 months (365 days)
  * Duration: 24 months (730 days)
  * Vesting curve: 0% at cliff, linear 0→100% over the 12-month window after cliff.
+ *
+ * Boundary checks pin absolute timestamps from the schedule startTime. Relative
+ * evm_increaseTime(CLIFF) can overshoot by a second under solidity-coverage
+ * (extra mined blocks between buy/mint and the warp), which falsely unlocks ~1s of vest.
  */
+async function setTimestamp(ts: number) {
+  await ethers.provider.send("evm_setNextBlockTimestamp", [ts]);
+  await ethers.provider.send("evm_mine", []);
+}
+
+async function scheduleStart(vesting: Contract, beneficiary: string, scheduleId = 0): Promise<number> {
+  const schedule = await vesting.getVestingSchedule(beneficiary, scheduleId);
+  return Number(schedule.startTime);
+}
+
 describe("Sale: OTC minting and vesting curve", function () {
   let deployer: any;
   let owner: any;
@@ -134,15 +148,15 @@ describe("Sale: OTC minting and vesting curve", function () {
     });
 
     it("0% releasable at exactly cliff boundary", async () => {
-      await ethers.provider.send("evm_increaseTime", [CLIFF]);
-      await ethers.provider.send("evm_mine", []);
+      const start = await scheduleStart(vesting, otcRecipient.address);
+      await setTimestamp(start + CLIFF);
       expect(await vesting.releasableAmount(otcRecipient.address, 0)).to.equal(0);
     });
 
     it("~50% releasable at cliff + 6 months (midpoint of vesting window)", async () => {
       const SIX_MONTHS = 182 * 24 * 60 * 60;
-      await ethers.provider.send("evm_increaseTime", [CLIFF + SIX_MONTHS]);
-      await ethers.provider.send("evm_mine", []);
+      const start = await scheduleStart(vesting, otcRecipient.address);
+      await setTimestamp(start + CLIFF + SIX_MONTHS);
 
       const releasable = await vesting.releasableAmount(otcRecipient.address, 0);
       const vestingWindow = DURATION - CLIFF;
@@ -152,14 +166,14 @@ describe("Sale: OTC minting and vesting curve", function () {
     });
 
     it("100% releasable at full duration", async () => {
-      await ethers.provider.send("evm_increaseTime", [DURATION + 1]);
-      await ethers.provider.send("evm_mine", []);
+      const start = await scheduleStart(vesting, otcRecipient.address);
+      await setTimestamp(start + DURATION);
       expect(await vesting.releasableAmount(otcRecipient.address, 0)).to.equal(OTC_AMOUNT);
     });
 
     it("recipient can release tokens after full duration", async () => {
-      await ethers.provider.send("evm_increaseTime", [DURATION + 1]);
-      await ethers.provider.send("evm_mine", []);
+      const start = await scheduleStart(vesting, otcRecipient.address);
+      await setTimestamp(start + DURATION);
       await vesting.connect(otcRecipient).release(0);
       expect(await fvc.balanceOf(otcRecipient.address)).to.equal(OTC_AMOUNT);
     });
@@ -196,15 +210,14 @@ describe("Sale: OTC minting and vesting curve", function () {
       await sale.connect(buyer).buy(await usdc.getAddress(), amount);
 
       const fvcAmount = (amount * BigInt(1e18)) / BigInt(RATE);
+      const start = await scheduleStart(vesting, buyer.address);
 
       expect(await vesting.releasableAmount(buyer.address, 0)).to.equal(0);
 
-      await ethers.provider.send("evm_increaseTime", [CLIFF]);
-      await ethers.provider.send("evm_mine", []);
+      await setTimestamp(start + CLIFF);
       expect(await vesting.releasableAmount(buyer.address, 0)).to.equal(0);
 
-      await ethers.provider.send("evm_increaseTime", [DURATION - CLIFF + 1]);
-      await ethers.provider.send("evm_mine", []);
+      await setTimestamp(start + DURATION);
       expect(await vesting.releasableAmount(buyer.address, 0)).to.equal(fvcAmount);
     });
   });
